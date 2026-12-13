@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Macroeconomic Stars</title>
+<meta name="description" content="Model-based estimates of unobservable macroeconomic quantities, with nowcasts, projections and bootstrap bands. Currently: the euro-area output gap and potential output growth.">
+<!-- Data: written by export_dashboard.m. Plain scripts (not fetch) so the page also opens from disk. -->
+<script src="data/latest.js"></script>
+<script src="data/vintages.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+<style>
+  /* Colours of the paper's figures (TSplot1: palette col 1, band greys 0.6/0.7 at 50%, recessions 0.85 at 30%).
+     Projection = estimate colour, dashed; red = the previous release. */
+  :root {
+    --bg: #ffffff;
+    --surface: #ffffff;
+    --ink: #1a1a1a;
+    --ink-2: #4a4a4a;
+    --ink-3: #767676;
+    --rule: #e3e3e3;
+    --grid: #efefef;
+    --estimate: #000000;
+    --previous: rgb(204, 37, 41);
+    --band68: rgba(153, 153, 153, 0.5);
+    --band84: rgba(179, 179, 179, 0.5);
+    --recession: rgba(217, 217, 217, 0.45);
+    --banner-bg: #fff6e0;
+    --banner-ink: #6b4a00;
+    --vint-old: 190;   /* grey level of the oldest vintage in the revisions chart */
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #141414; --surface: #1b1b1b; --ink: #ececec; --ink-2: #bdbdbd; --ink-3: #8f8f8f;
+      --rule: #2e2e2e; --grid: #262626; --estimate: #f2f2f2; --previous: rgb(255, 110, 112);
+      --band68: rgba(200, 200, 200, 0.30); --band84: rgba(200, 200, 200, 0.16);
+      --recession: rgba(255, 255, 255, 0.07); --banner-bg: #3a2e10; --banner-ink: #f3d68b; --vint-old: 90;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #141414; --surface: #1b1b1b; --ink: #ececec; --ink-2: #bdbdbd; --ink-3: #8f8f8f;
+    --rule: #2e2e2e; --grid: #262626; --estimate: #f2f2f2; --previous: rgb(255, 110, 112);
+    --band68: rgba(200, 200, 200, 0.30); --band84: rgba(200, 200, 200, 0.16);
+    --recession: rgba(255, 255, 255, 0.07); --banner-bg: #3a2e10; --banner-ink: #f3d68b; --vint-old: 90;
+      color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
+    font-size: 17px; line-height: 1.5;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding-block: 32px 48px;
+          padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  .ui { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+
+  header h1 { font-size: 34px; line-height: 1.15; margin: 0 0 6px; font-weight: 600; letter-spacing: -0.01em; }
+  header .disclaimer { color: var(--ink-2); font-weight: 600; font-size: 15px; line-height: 1.45; margin: 0; }
+  header .disclaimer b { color: var(--previous); font-weight: 700; }
+  .selectors { display: grid; gap: 8px; margin: 22px 0 0; }
+  .selrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+  .sellab { width: 72px; font-size: 11.5px; letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink-3); }
+  .dataset { margin-top: 30px; padding-top: 18px; border-top: 1px solid var(--rule); }
+  .dataset h2.ds { font-size: 28px; line-height: 1.2; margin: 0 0 4px; font-weight: 600; letter-spacing: -0.01em; text-wrap: balance; }
+  .dataset .authors { color: var(--ink-2); margin: 0 0 12px; }
+  .dataset .method { color: var(--ink-2); font-size: 15px; margin: 0 0 12px; }
+  .dataset .method b { color: var(--ink); font-weight: 600; }
+  .meta { font-size: 13px; color: var(--ink-3); display: flex; flex-wrap: wrap; gap: 4px 18px; }
+  .meta b { color: var(--ink-2); font-weight: 600; }
+
+  .banner { margin: 20px 0 0; padding: 10px 14px; border-radius: 6px; background: var(--banner-bg);
+            color: var(--banner-ink); font-size: 14px; }
+
+  .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 28px 0 8px; }
+  .tile { border-top: 2px solid var(--ink); padding: 10px 2px 4px; }
+  .tile.proj { border-top-style: dashed; }
+  .tile .lab { font-size: 13px; color: var(--ink-2); }
+  .tile .val { font-size: 36px; line-height: 1.1; font-weight: 600; margin: 4px 0 2px;
+               font-variant-numeric: tabular-nums; }
+  .tile .val small { font-size: 15px; font-weight: 400; color: var(--ink-3); margin-left: 3px; }
+  .tile .rng, .tile .chg { font-size: 12.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 22px 0 4px; }
+  .seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 7px; overflow: hidden; }
+  .seg button { font: inherit; font-size: 13px; padding: 6px 12px; border: 0; background: transparent;
+                color: var(--ink-2); cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--rule); }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+  .seg button:focus-visible { outline: 2px solid var(--ink-2); outline-offset: -2px; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--ink-2); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .key-line { width: 22px; height: 0; border-top: 2px solid var(--estimate); }
+  .key-line.dash { border-top-style: dashed; }
+  .key-line.prev { border-top: 1.5px solid var(--previous); }
+  .key-box { width: 14px; height: 10px; border-radius: 2px; }
+  .key-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--estimate); }
+
+  section { margin-top: 26px; }
+  section h2 { font-size: 22px; margin: 0 0 2px; font-weight: 600; }
+  section .sub { color: var(--ink-2); font-size: 15px; margin: 0 0 6px; }
+  .chart { width: 100%; height: 420px; }
+  .chart.small { height: 340px; }
+  .empty { font-size: 14px; color: var(--ink-3); padding: 14px 0; border-top: 1px solid var(--rule); }
+
+  details { margin-top: 30px; border-top: 1px solid var(--rule); padding-top: 12px; }
+  summary { cursor: pointer; font-size: 14px; color: var(--ink-2); }
+  .tablewrap { overflow-x: auto; margin-top: 10px; max-height: 420px; }
+  table { border-collapse: collapse; font-size: 13px; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { padding: 5px 10px; text-align: right; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+  th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align: left; }
+  thead th { position: sticky; top: 0; background: var(--bg); color: var(--ink-2); font-weight: 600; }
+  td.proj { color: var(--ink-3); font-style: italic; }
+
+  .notes { margin-top: 34px; border-top: 1px solid var(--rule); padding-top: 14px; font-size: 15px; color: var(--ink-2); }
+  .notes h3 { font-size: 15px; margin: 14px 0 4px; color: var(--ink); }
+  .notes p { margin: 0 0 8px; }
+  .notes a, .dl a { color: var(--ink); }
+
+  @media (max-width: 760px) {
+    .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    header h1 { font-size: 27px; }
+    .tile .val { font-size: 30px; }
+    .chart { height: 340px; } .chart.small { height: 290px; }
+  }
+  /* methodology reader: the PDF drawn in the page (pdf.js), since the viewer may block new tabs */
+  .reader { position: fixed; inset: 0; z-index: 20; background: var(--bg); display: flex; flex-direction: column;
+            padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+  .reader .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: 10px;
+                 padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+                 border-bottom: 1px solid var(--rule); font-size: 14px; color: var(--ink-2); }
+  .reader .bar button { font: inherit; font-size: 13px; padding: 6px 12px; border: 1px solid var(--rule); border-radius: 7px;
+                        background: transparent; color: var(--ink); cursor: pointer; }
+  .reader .pages { flex: 1; overflow-y: auto; display: grid; justify-items: center; gap: 14px; padding-block: 18px;
+                   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  .reader .acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  .reader .acts a { font-size: 13px; color: var(--ink); }
+  .reader .msg { font-size: 13px; color: var(--ink-3); }
+  .reader canvas { width: 100%; max-width: 860px; height: auto; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.18); }
+  .reader .status { color: var(--ink-3); font-size: 14px; }
+  .method a.doc { color: var(--ink); cursor: pointer; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>Macroeconomic Stars</h1>
+    <p class="disclaimer"><b>Disclaimer:</b> This page reports model-based estimates using public data. They are not official estimates
+       and do not represent the views of the Board of Governors, the Federal Reserve System, or the European Central Bank.
+       The most recent quarters and the projection are revised quarterly as new data arrive.</p>
+  </header>
+
+  <div class="selectors ui">
+    <div class="selrow"><span class="sellab" id="lab-region">Economy</span>
+      <div class="seg" role="group" aria-labelledby="lab-region" id="sel-region"></div></div>
+    <div class="selrow"><span class="sellab" id="lab-measure">Measure</span>
+      <div class="seg" role="group" aria-labelledby="lab-measure" id="sel-measure"></div></div>
+    <div class="selrow"><span class="sellab" id="lab-range">Period</span>
+      <div class="seg" role="group" aria-labelledby="lab-range" id="range">
+        <button type="button" data-range="5y" aria-pressed="false">5 years</button>
+        <button type="button" data-range="10y" aria-pressed="true">10 years</button>
+        <button type="button" data-range="full" aria-pressed="false">Full sample</button>
+      </div></div>
+  </div>
+
+  <div class="dataset">
+    <h2 class="ds" id="ds-title"></h2>
+    <p class="authors" id="ds-authors"></p>
+    <p class="method" id="ds-method"><b>Method.</b> <span></span></p>
+    <div class="meta ui" id="meta"></div>
+    <div class="banner ui" id="banner" hidden></div>
+  </div>
+
+  <div class="tiles ui" id="tiles"></div>
+
+  <div class="controls ui">
+    <div class="legend" aria-label="Legend">
+      <span><i class="key-line"></i>Estimate</span>
+      <span><i class="key-line dash"></i>Projection</span>
+      <span id="key-prev" hidden><i class="key-line prev"></i><span></span></span>
+      <span><i class="key-box" style="background:var(--band68)"></i>68% band</span>
+      <span><i class="key-box" style="background:var(--band84)"></i>84% band</span>
+      <span><i class="key-dot"></i>Incomplete data</span>
+      <span><i class="key-box" style="background:var(--recession);outline:1px solid var(--rule)"></i>Recession</span>
+    </div>
+  </div>
+
+  <section>
+    <h2>Output gap</h2>
+    <p class="sub">Percent of potential output. Positive values: output above potential.</p>
+    <div class="chart" id="ch-gap" role="img" aria-label="Output gap with projection and bands"></div>
+  </section>
+
+  <section>
+    <h2>Potential output growth</h2>
+    <p class="sub">Year-on-year, percent.</p>
+    <div class="chart small" id="ch-po" role="img" aria-label="Potential output growth with projection and bands"></div>
+  </section>
+
+  <section>
+    <h2>Revisions</h2>
+    <p class="sub">The output gap as estimated in each release. Dashed: projection.</p>
+    <div class="chart small" id="ch-rev" role="img" aria-label="Output gap by release" hidden></div>
+    <p class="empty ui" id="rev-empty" hidden></p>
+  </section>
+
+  <details class="ui">
+    <summary>Data table &middot; <span class="dl" id="dl"></span></summary>
+    <div class="tablewrap"><table id="tbl"></table></div>
+  </details>
+
+  <div class="reader ui" id="reader" hidden role="dialog" aria-modal="true" aria-label="Methodology document">
+    <div class="bar"><span>Methodology document</span>
+      <span class="acts"><span class="msg" id="reader-msg"></span>
+        <button type="button" id="reader-dl" hidden>Download PDF</button><a id="reader-dl-link" hidden download="Macroeconomic_Stars_methodology.pdf">Download PDF</a>
+        <button type="button" id="reader-close">Close</button></span></div>
+    <div class="pages" id="reader-pages"><p class="status" id="reader-status">Loading…</p></div>
+  </div>
+
+  <div class="notes">
+    <h3>Reference</h3>
+    <p>Barigozzi, M., C. Lissona and M. Luciani (2026), &ldquo;Measuring the Euro Area Output Gap,&rdquo;
+       <em>European Economic Review</em> 188, 105412.
+       <a href="https://doi.org/10.1016/j.euroecorev.2026.105412">doi:10.1016/j.euroecorev.2026.105412</a></p>
+  </div>
+
+</div>
+
+<script>
+(function () {
+  "use strict";
+  // ---- datasets: one entry per economy x measure (title, authors, method note, data); each new entry adds its buttons ----
+  const DATASETS = [
+    { region: "ea", regionLabel: "Euro Area", measure: "og", measureLabel: "Output gap",
+      title: "Euro Area output gap", authors: "Nowcast and two-year projection \u00b7 Barigozzi, Lissona and Luciani",
+      method: "Estimates come from a dynamic factor model of a large panel of euro-area quarterly series, which splits " +
+              "the common component of each series into trends and cycles. Potential output is the trend component of GDP, " +
+              "while the output gap is its stationary component, driven by the common cycles; its projection comes from a " +
+              "stationary VAR on the cycles. Dots mark estimates computed with incomplete data, that is, quarters in which " +
+              "some series are not yet available; the Kalman filter handles the missing values. Bands are 68% and 84% bootstrap intervals.",
+      methodDoc: "methodology.pdf",                              // detailed methodology (build_artifact.py swaps in the hosted copy)
+      data: window.OG_DATA, vintages: window.OG_VINTAGES }
+  ];
+  const want = location.hash.slice(1).split("-");               // #<region>-<measure>, e.g. #ea-og: a link to one view
+  const ds = DATASETS.find(d => d.region === want[0] && d.measure === want[1]) || DATASETS[0];
+  const go = (d) => { location.hash = d.region + "-" + d.measure; location.reload(); };
+  window.addEventListener("hashchange", () => location.reload());   // back/forward between views
+  const D = ds.data, V = ds.vintages || [];
+  if (!D) { document.body.textContent = "data/latest.js not found: run export_dashboard.m"; return; }
+
+  // ---- theme: ?theme=light|dark forces one (useful in an iframe), otherwise follow the system ----
+  const qTheme = new URLSearchParams(location.search).get("theme");
+  if (qTheme === "light" || qTheme === "dark") document.documentElement.setAttribute("data-theme", qTheme);
+  const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+  // ---- helpers ----
+  const m = D.meta, n = D.dates.length;
+  const iLast = D.status.indexOf("projection") - 1;              // last observed row (status: observed | ragged | projection)
+  const fmt = (x, d = 2) => (x === null || x === undefined || Number.isNaN(x)) ? "–" : (x < 0 ? "−" : "") + Math.abs(x).toFixed(d);
+  const sgn = (x, d = 2) => (x > 0 ? "+" : "") + fmt(x, d);
+  const longDate = (s) => { const [y, mo, d] = s.split("-").map(Number); return d + " " + ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][mo - 1] + " " + y; };
+  const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; };
+  const prev = V.filter(v => v.vintage < m.vintage).sort((a, b) => a.vintage < b.vintage ? 1 : -1)[0];   // previous release
+
+  // ---- selectors: regions, then the measures available for the selected region ----
+  function buttons(id, items, isOn, pick) {
+    const box = document.getElementById(id);
+    items.forEach(([lab, d]) => {
+      const b = el("button", "", lab); b.type = "button"; b.setAttribute("aria-pressed", String(isOn(d)));
+      b.addEventListener("click", () => { if (!isOn(d)) go(pick(d)); });
+      box.append(b);
+    });
+  }
+  const uniq = (key, lab, list) => [...new Map(list.map(d => [d[key], [d[lab], d]])).values()];
+  buttons("sel-region", uniq("region", "regionLabel", DATASETS), d => d.region === ds.region,
+          d => DATASETS.find(x => x.region === d.region && x.measure === ds.measure) || d);   // keep the measure if it exists there
+  buttons("sel-measure", uniq("measure", "measureLabel", DATASETS.filter(d => d.region === ds.region)), d => d.measure === ds.measure, d => d);
+  document.getElementById("ds-title").textContent = ds.title;
+  document.getElementById("ds-authors").textContent = ds.authors;
+  const dm = document.getElementById("ds-method");                // method note: per economy x measure, hidden if absent
+  if (ds.method) dm.lastElementChild.textContent = ds.method; else dm.hidden = true;
+  if (ds.method && ds.methodDoc) {                               // link to the methodology document
+    const a = el("a", "doc", "here"); a.href = ds.methodDoc;
+    a.addEventListener("click", (e) => { e.preventDefault(); openReader(ds.methodDoc); });   // drawn in the page
+    dm.append(" A detailed description of the methodology can be found ", a, ".");
+  }
+
+  // ---- methodology reader: pdf.js loaded on first use, pages drawn as canvases ----
+  const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
+  const loadScript = (src) => new Promise((ok, ko) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = ko; document.head.append(s); });
+  let readerDone = false, pdfBlob = null;
+  async function openReader(url) {
+    const R = document.getElementById("reader"), pages = document.getElementById("reader-pages"), st = document.getElementById("reader-status");
+    R.hidden = false; document.body.style.overflow = "hidden"; document.getElementById("reader-close").focus();
+    if (readerDone) return;
+    try {
+      if (!window.pdfjsLib) { await loadScript(PDFJS + "pdf.worker.min.js"); await loadScript(PDFJS + "pdf.min.js"); }   // worker first: pdf.js then runs it in the page
+      pdfBlob = await (await fetch(url)).blob();                                   // the file, kept for the download button
+      const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(await pdfBlob.arrayBuffer()), isEvalSupported: false }).promise;
+      st.remove();
+      for (let i = 1; i <= pdf.numPages; i++) {
+        const page = await pdf.getPage(i), w = Math.min(pages.clientWidth - 32, 860), dpr = window.devicePixelRatio || 1;
+        const vp = page.getViewport({ scale: w / page.getViewport({ scale: 1 }).width * dpr });
+        const c = document.createElement("canvas"); c.width = vp.width; c.height = vp.height; c.setAttribute("aria-label", "Page " + i);
+        pages.append(c);
+        await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
+      }
+      readerDone = true;
+    } catch (err) { st.textContent = "The document could not be displayed here."; }
+  }
+  // download: the viewer's downloads capability when framed in claude.ai, a plain link elsewhere (e.g. the GitHub site)
+  const dlName = "Macroeconomic_Stars_methodology.pdf";
+  if (ds.methodDoc) {
+    if (!window.claude || typeof window.claude.use !== "function") {
+      const l = document.getElementById("reader-dl-link"); l.href = ds.methodDoc; l.hidden = false;
+    } else {
+      window.claude.use("downloads").then((dl) => {
+        if (!dl) return;                                                            // not available here: no button
+        const b = document.getElementById("reader-dl"), msg = document.getElementById("reader-msg");
+        b.hidden = false;
+        b.addEventListener("click", async () => {
+          msg.textContent = "";
+          try {
+            const data = pdfBlob || await (await fetch(ds.methodDoc)).blob();
+            await dl.save({ filename: dlName, data: data });
+          } catch (err) {
+            const c = err && err.code;
+            if (c === "declined") return;                                           // the viewer said no
+            if (c === "rate_limited") msg.textContent = "Please try again in a moment.";
+            else if (c === "host_unavailable") { msg.textContent = "Open this page in a browser to save the file."; b.hidden = true; }
+            else { msg.textContent = "Download unavailable here."; b.hidden = true; }
+          }
+        });
+      }).catch(() => {});
+    }
+  }
+  function closeReader() { document.getElementById("reader").hidden = true; document.body.style.overflow = ""; }
+  document.getElementById("reader-close").addEventListener("click", closeReader);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !document.getElementById("reader").hidden) closeReader(); });
+
+  // ---- header ----
+  const meta = document.getElementById("meta");
+  [["Release", longDate(m.vintage)], ["Panel through", m.last_obs], ["Projection", m.first_proj + "–" + D.quarter[n - 1]]]
+    .forEach(([k, v]) => { const s = el("span"); s.append(k + " "); s.append(el("b", "", v)); meta.append(s); });
+  if (m.prototype) {
+    const b = document.getElementById("banner");
+    b.textContent = "Prototype: preview of the layout for the authors. The numbers are not a release." +
+      (m.variant === "v1" ? " Old estimate (v1), kept for comparison: step-3 smoother truncated, steps 1–2 in pre-Covid units." : "");
+    b.hidden = false;
+  }
+
+  if (prev) { const k = document.getElementById("key-prev"); k.lastElementChild.textContent = "Previous release (" + longDate(prev.vintage) + ")"; k.hidden = false; }
+
+  // ---- headline tiles ----
+  const tiles = document.getElementById("tiles");
+  const hIdx = [iLast, iLast + 4, iLast + 8].filter(i => i < n);
+  const tileSpec = hIdx.map((i, k) => ({
+    lab: "Output gap, " + D.quarter[i] + (k === 0 ? (D.status[i] === "ragged" ? " · nowcast" : "") : " · " + (k === 1 ? "1 year ahead" : "2 years ahead")),
+    s: D.og, i: i, proj: k > 0, unit: "%"
+  }));
+  tileSpec.push({ lab: "Potential growth, " + D.quarter[iLast] + " · y/y", s: D.po, i: iLast, proj: false, unit: "%" });
+  tileSpec.forEach(t => {
+    const d = el("div", "tile" + (t.proj ? " proj" : ""));
+    d.append(el("div", "lab", t.lab));
+    const v = el("div", "val", fmt(t.s.point[t.i])); v.append(el("small", "", t.unit)); d.append(v);
+    d.append(el("div", "rng", "68%: " + fmt(t.s.lo68[t.i]) + " to " + fmt(t.s.hi68[t.i])));
+    if (prev && t.s === D.og) {
+      const j = prev.quarter.indexOf(D.quarter[t.i]);
+      if (j >= 0 && prev.og[j] !== null) d.append(el("div", "chg", sgn(t.s.point[t.i] - prev.og[j]) + " vs " + longDate(prev.vintage) + " release"));
+    }
+    tiles.append(d);
+  });
+
+  // ---- chart builder (paper style: black estimate, black dashed projection, grey bands, grey recessions; red = previous release) ----
+  const iProj = iLast;                                             // projection line starts at the last observed row so the two join
+  const xs = D.dates;
+  const slice = (a, from, to) => a.map((v, i) => (i >= from && i <= to) ? v : null);
+  const ragged = D.status.map((s, i) => s === "ragged" ? i : -1).filter(i => i >= 0);
+
+  function bandTrace(lo, hi, color, name) {                       // closed polygon: hi forward, lo backward
+    const ok = xs.map((_, i) => lo[i] !== null && hi[i] !== null);
+    const x = xs.filter((_, i) => ok[i]), l = lo.filter((_, i) => ok[i]), h = hi.filter((_, i) => ok[i]);
+    return { x: x.concat(x.slice().reverse()), y: h.concat(l.slice().reverse()), fill: "toself", fillcolor: color,
+             line: { width: 0 }, hoverinfo: "skip", showlegend: false, name: name, type: "scatter", mode: "lines" };
+  }
+
+  function prevPath(key) {                                        // previous release on this page's dates: [values, last observed row]
+    if (!prev || !prev[key]) return null;
+    const pos = new Map(prev.quarter.map((q, j) => [q, j]));
+    const y = D.quarter.map(q => { const j = pos.get(q); return (j === undefined || prev[key][j] === null) ? null : prev[key][j]; });
+    const lastObs = Math.max(prev.status.lastIndexOf("observed"), prev.status.lastIndexOf("ragged"));
+    return [y, D.quarter.indexOf(prev.quarter[lastObs])];
+  }
+
+  function seriesTraces(s, unit, key) {
+    const pp = prevPath(key);
+    const tip = xs.map((_, i) => s.point[i] === null ? null :
+      "<b>" + fmt(s.point[i]) + unit + "</b>  " + D.quarter[i] +
+      (D.status[i] === "projection" ? " · projection" : D.status[i] === "ragged" ? " · incomplete data" : "") +
+      "<br>68%: " + fmt(s.lo68[i]) + " to " + fmt(s.hi68[i]) + "<br>84%: " + fmt(s.lo84[i]) + " to " + fmt(s.hi84[i]) +
+      (pp && pp[0][i] !== null ? "<br>" + longDate(prev.vintage) + " release: " + fmt(pp[0][i]) + unit : ""));
+    const prevLine = (from, to, dash) => ({ x: xs, y: pp[0].map((v, i) => (i >= from && i <= to) ? v : null), type: "scatter", mode: "lines",
+      line: { color: css("--previous"), width: 1.5, dash: dash }, hoverinfo: "skip", name: "Previous release" });
+    return [
+      bandTrace(s.lo84, s.hi84, css("--band84"), "84%"),
+      bandTrace(s.lo68, s.hi68, css("--band68"), "68%"),
+      { x: xs, y: slice(s.point, 0, iLast), type: "scatter", mode: "lines", line: { color: css("--estimate"), width: 2 },
+        hoverinfo: "skip", name: "Estimate" },
+      { x: xs, y: slice(s.point, iProj, n - 1), type: "scatter", mode: "lines", line: { color: css("--estimate"), width: 2, dash: "dash" },
+        hoverinfo: "skip", name: "Projection" },
+      ...(pp && pp[1] >= 0 ? [prevLine(0, pp[1], "solid"), prevLine(pp[1], n - 1, "dash")] : []),
+      { x: ragged.map(i => xs[i]), y: ragged.map(i => s.point[i]), type: "scatter", mode: "markers",
+        marker: { color: css("--estimate"), size: 8, line: { color: css("--surface"), width: 2 } }, hoverinfo: "skip", name: "Incomplete data" },
+      { x: xs, y: s.point, type: "scatter", mode: "lines", line: { width: 0 }, opacity: 0, // hover carrier: one tooltip per quarter
+        text: tip, hovertemplate: "%{text}<extra></extra>", name: "" }
+    ];
+  }
+
+  function baseLayout(yTitle) {
+    const ink2 = css("--ink-2"), grid = css("--grid");
+    return {
+      paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
+      font: { family: '"Times New Roman", Times, serif', size: 14, color: ink2 },
+      margin: { l: 44, r: 12, t: 10, b: 34 }, showlegend: false, hovermode: "x",
+      hoverlabel: { bgcolor: css("--surface"), bordercolor: css("--rule"), font: { family: '"Times New Roman", Times, serif', size: 13, color: css("--ink") }, align: "left" },
+      xaxis: { type: "date", showgrid: false, zeroline: false, ticks: "outside", ticklen: 4, tickcolor: css("--rule"),
+               linecolor: css("--rule"), showspikes: true, spikemode: "across", spikethickness: 1, spikecolor: css("--ink-3"),
+               spikedash: "solid", spikesnap: "cursor" },
+      yaxis: { gridcolor: grid, zeroline: true, zerolinecolor: css("--ink-3"), zerolinewidth: 1, ticks: "", title: { text: yTitle }, fixedrange: true },
+      shapes: D.recessions.map(r => ({ type: "rect", xref: "x", yref: "paper", x0: r.from, x1: r.to, y0: 0, y1: 1,
+                                       fillcolor: css("--recession"), line: { width: 0 }, layer: "below" }))
+        .concat([{ type: "line", xref: "x", yref: "paper", x0: xs[iLast], x1: xs[iLast], y0: 0, y1: 1,
+                   line: { color: css("--ink-3"), width: 1, dash: "dot" } }]),
+      annotations: [{ xref: "x", yref: "paper", x: xs[iLast], y: 1, xanchor: "left", yanchor: "top", xshift: 4,
+                      text: "Projection", showarrow: false, font: { size: 12, color: css("--ink-3") } }]
+    };
+  }
+
+  // ---- revisions: one line per release, newest black, older lighter greys ----
+  function revTraces() {
+    const vs = V.slice().sort((a, b) => a.vintage < b.vintage ? -1 : 1), k = vs.length;
+    const old = Number(css("--vint-old")), est = css("--estimate");
+    const out = [];
+    vs.forEach((v, j) => {
+      const g = Math.round(old * (1 - j / Math.max(k - 1, 1)));
+      const col = j === k - 1 ? est : `rgb(${g},${g},${g})`;
+      const lastObs = Math.max(v.status.lastIndexOf("observed"), v.status.lastIndexOf("ragged"));
+      const x = v.quarter.map(q => { const [y, qq] = q.split("Q"); return `${y}-${String(3 * qq - 2).padStart(2, "0")}-01`; });
+      out.push({ x: x, y: v.og.map((y, i) => i <= lastObs ? y : null), type: "scatter", mode: "lines", line: { color: col, width: 2 },
+                 name: longDate(v.vintage), legendgroup: v.vintage, hovertemplate: "%{y:.2f}%  " + longDate(v.vintage) + "<extra></extra>" });
+      out.push({ x: x, y: v.og.map((y, i) => i >= lastObs ? y : null), type: "scatter", mode: "lines", line: { color: col, width: 2, dash: "dash" },
+                 showlegend: false, legendgroup: v.vintage, hovertemplate: "%{y:.2f}%  " + longDate(v.vintage) + " · projection<extra></extra>" });
+    });
+    return out;
+  }
+
+  // ---- render + range control ----
+  const cfg = { displaylogo: false, responsive: true, modeBarButtonsToRemove: ["select2d", "lasso2d", "autoScale2d", "toggleSpikelines"],
+                toImageButtonOptions: { format: "png", scale: 2 } };
+  let range = "10y";
+  try { const r = localStorage.getItem("og-range"); if (["5y", "10y", "full"].includes(r)) range = r; } catch (e) {}
+
+  function xRange() {
+    const end = new Date(xs[n - 1] + "T00:00:00Z"); end.setUTCMonth(end.getUTCMonth() + 2);
+    const start = range === "full" ? new Date(xs[0] + "T00:00:00Z")
+                : new Date(Date.UTC(end.getUTCFullYear() - (range === "5y" ? 5 : 10), end.getUTCMonth(), 1));
+    return [start.toISOString().slice(0, 10), end.toISOString().slice(0, 10)];
+  }
+  function yRange(s, xr, key) {                                     // fit y to the bands (and the previous release) inside the visible window
+    let lo = Infinity, hi = -Infinity; const pp = prevPath(key);
+    xs.forEach((d, i) => { if (d >= xr[0] && d <= xr[1] && s.lo84[i] !== null) { lo = Math.min(lo, s.lo84[i]); hi = Math.max(hi, s.hi84[i]); }
+                           if (pp && d >= xr[0] && d <= xr[1] && pp[0][i] !== null) { lo = Math.min(lo, pp[0][i]); hi = Math.max(hi, pp[0][i]); } });
+    const pad = 0.08 * (hi - lo); return [lo - pad, hi + pad];
+  }
+
+  function render() {
+    const xr = xRange();
+    [["ch-gap", D.og, "%", "og"], ["ch-po", D.po, "%", "po"]].forEach(([id, s, u, k]) => {
+      const L = baseLayout(""); L.xaxis.range = xr; L.yaxis.range = yRange(s, xr, k);
+      Plotly.react(id, seriesTraces(s, u, k), L, cfg);
+    });
+    const revEl = document.getElementById("ch-rev"), revEmpty = document.getElementById("rev-empty");
+    if (V.length >= 2) {
+      revEl.hidden = false; revEmpty.hidden = true;
+      const L = baseLayout(""); L.xaxis.range = xr; L.showlegend = true; L.hovermode = "x unified";
+      L.legend = { orientation: "h", x: 0, y: 1.12, font: { size: 13 } }; L.margin.t = 30;
+      Plotly.react(revEl, revTraces(), L, cfg);
+    } else {
+      revEl.hidden = true; revEmpty.hidden = false;
+      revEmpty.textContent = V.length === 0 ? "No archived releases yet. This chart appears from the second quarterly release."
+                                            : "One archived release. This chart appears from the second quarterly release.";
+    }
+    document.querySelectorAll("#range button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.range === range)));
+  }
+
+  document.getElementById("range").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    range = b.dataset.range; try { localStorage.setItem("og-range", range); } catch (err) {}
+    render();
+  });
+  if (window.matchMedia) window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
+  new MutationObserver(render).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });   // explicit theme switch
+
+  // ---- data table (newest first) and download ----
+  const tbl = document.getElementById("tbl");
+  const head = tbl.createTHead().insertRow();
+  ["Quarter", "Status", "Output gap", "68% band", "84% band", "Potential growth y/y", "68% band"].forEach(h => head.append(el("th", "", h)));
+  const body = tbl.createTBody();
+  for (let i = n - 1; i >= 0; i--) {
+    const r = body.insertRow(), p = D.status[i] === "projection";
+    [D.quarter[i], D.status[i] === "ragged" ? "incomplete data" : D.status[i], fmt(D.og.point[i]),
+     fmt(D.og.lo68[i]) + " to " + fmt(D.og.hi68[i]), fmt(D.og.lo84[i]) + " to " + fmt(D.og.hi84[i]),
+     fmt(D.po.point[i]), D.po.point[i] === null ? "–" : fmt(D.po.lo68[i]) + " to " + fmt(D.po.hi68[i])]
+      .forEach((c, k) => r.append(el("td", (p && k > 1) ? "proj" : "", c)));
+  }
+  /*DL-START*/const a = el("a", "", "download CSV"); a.href = "data/og_latest.csv"; a.download = "ea_output_gap_" + m.vintage + ".csv";
+  document.getElementById("dl").append(a);/*DL-END*/
+
+  render();
+})();
+</script>
+</body>
+</html>
