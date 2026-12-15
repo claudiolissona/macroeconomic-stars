@@ -257,6 +257,8 @@
   const qTheme = new URLSearchParams(location.search).get("theme");
   if (qTheme === "light" || qTheme === "dark") document.documentElement.setAttribute("data-theme", qTheme);
   const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  const onSite = /github\.io$/.test(location.hostname);          // the public site (claude.ai viewer otherwise)
+  if (new URLSearchParams(location.search).has("embed")) document.querySelector("h1").hidden = true;   // ?embed: the host page has its own title
 
   // ---- helpers ----
   const m = D.meta, n = D.dates.length;
@@ -286,7 +288,8 @@
   if (ds.method) dm.lastElementChild.textContent = ds.method; else dm.hidden = true;
   if (ds.method && ds.methodDoc) {                               // link to the methodology document
     const a = el("a", "doc", "here"); a.href = ds.methodDoc;
-    a.addEventListener("click", (e) => { e.preventDefault(); openReader(ds.methodDoc); });   // drawn in the page
+    if (onSite) { a.target = "_blank"; a.rel = "noopener"; }     // public site: the PDF in a new tab
+    else a.addEventListener("click", (e) => { e.preventDefault(); openReader(ds.methodDoc); });   // claude.ai: drawn in the page
     dm.append(" A detailed description of the methodology can be found ", a, ".");
   }
 
@@ -520,6 +523,16 @@
   }
   /*DL-START*/const a = el("a", "", "download CSV"); a.href = "data/og_latest.csv"; a.download = "ea_output_gap_" + m.vintage + ".csv";
   document.getElementById("dl").append(a);/*DL-END*/
+
+  // ---- embedded on the public site: report the height to the host page (frame fits), take its theme ----
+  if (onSite && window.parent !== window) {
+    const post = () => window.parent.postMessage({ stars: "height", h: document.documentElement.scrollHeight }, "*");
+    new ResizeObserver(post).observe(document.body);
+    window.addEventListener("message", (e) => {
+      if (e.data && e.data.stars === "theme" && (e.data.theme === "light" || e.data.theme === "dark"))
+        document.documentElement.setAttribute("data-theme", e.data.theme);
+    });
+  }
 
   render();
 })();
