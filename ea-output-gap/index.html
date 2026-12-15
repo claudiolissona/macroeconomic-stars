@@ -56,6 +56,7 @@
   }
   .wrap { max-width: 1080px; margin: 0 auto; padding-block: 32px 48px;
           padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  .embed .wrap { padding-left: 0; padding-right: 0; }             /* ?embed: aligned with the host page's text column */
   .ui { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
 
   header h1 { font-size: 34px; line-height: 1.15; margin: 0 0 6px; font-weight: 600; letter-spacing: -0.01em; }
@@ -258,7 +259,10 @@
   if (qTheme === "light" || qTheme === "dark") document.documentElement.setAttribute("data-theme", qTheme);
   const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
   const onSite = /github\.io$/.test(location.hostname);          // the public site (claude.ai viewer otherwise)
-  if (new URLSearchParams(location.search).has("embed")) document.querySelector("h1").hidden = true;   // ?embed: the host page has its own title
+  if (new URLSearchParams(location.search).has("embed")) {      // ?embed: the host page has its own title and margins
+    document.querySelector("h1").hidden = true;
+    document.documentElement.classList.add("embed");
+  }
 
   // ---- helpers ----
   const m = D.meta, n = D.dates.length;
