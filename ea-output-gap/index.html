@@ -524,13 +524,14 @@
   /*DL-START*/const a = el("a", "", "download CSV"); a.href = "data/og_latest.csv"; a.download = "ea_output_gap_" + m.vintage + ".csv";
   document.getElementById("dl").append(a);/*DL-END*/
 
-  // ---- embedded on the public site: report the height to the host page (frame fits), take its theme ----
+  // ---- embedded on the public site: report the height to the host page (frame fits), take its theme and background ----
   if (onSite && window.parent !== window) {
     const post = () => window.parent.postMessage({ stars: "height", h: document.documentElement.scrollHeight }, "*");
     new ResizeObserver(post).observe(document.body);
     window.addEventListener("message", (e) => {
-      if (e.data && e.data.stars === "theme" && (e.data.theme === "light" || e.data.theme === "dark"))
-        document.documentElement.setAttribute("data-theme", e.data.theme);
+      if (!e.data || e.data.stars !== "theme") return;
+      if (/^(rgb|#)[\w\s(),.#]*$/.test(e.data.bg || "")) document.documentElement.style.setProperty("--bg", e.data.bg);   // the host's background
+      if (e.data.theme === "light" || e.data.theme === "dark") document.documentElement.setAttribute("data-theme", e.data.theme);
     });
   }
 
