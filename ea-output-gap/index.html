@@ -526,6 +526,7 @@
 
   // ---- embedded on the public site: report the height to the host page (frame fits), take its theme and background ----
   if (onSite && window.parent !== window) {
+    document.documentElement.style.overflow = "hidden";          // the host page scrolls, not the frame (one scroll bar)
     const post = () => window.parent.postMessage({ stars: "height", h: document.documentElement.scrollHeight }, "*");
     new ResizeObserver(post).observe(document.body);
     window.addEventListener("message", (e) => {
