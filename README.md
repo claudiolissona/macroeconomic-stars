@@ -29,4 +29,4 @@ Each release records the data vintage it is based on, the version of the estimat
 
 ## Disclaimer
 
-These are model-based estimates using public data. They are not official estimates and do not represent the views of the Board of Governors, the Federal Reserve System, or the European Central Bank. The most recent quarters and the projection are revised quarterly as new data arrive.
+These are model-based estimates using public data. They are not official estimates and do not represent the views of the Federal Reserve System, the European Central Bank or the Eurosystem. The most recent quarters and the projection are revised quarterly as new data arrive.
